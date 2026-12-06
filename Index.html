@@ -1191,6 +1191,31 @@
       body { background: #fff !important; color: #000 !important; }
       .panel, .dash-card, .total-card { box-shadow: none !important; border: 1px solid #ccc !important; }
     }
+  
+    .ptr-indicator {
+      position: sticky;
+      top: 62px;
+      z-index: 9;
+      margin: 0 auto 8px;
+      width: fit-content;
+      padding: 6px 14px;
+      border-radius: 999px;
+      background: var(--surface);
+      color: var(--text-main);
+      border: 1.5px solid var(--appbar-bg);
+      box-shadow: var(--card-shadow);
+      font-size: 13px;
+      font-weight: 800;
+      opacity: 0;
+      transform: translateY(-10px);
+      transition: opacity 0.18s ease, transform 0.18s ease;
+      pointer-events: none;
+    }
+    .ptr-indicator.visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
   </style>
 </head>
 <body>
@@ -1224,6 +1249,7 @@
   </div>
 
   <!-- Home Screen -->
+  <div id="ptrIndicator" class="ptr-indicator" aria-live="polite">🔄 আপডেট হচ্ছে...</div>
   <div id="homeScreen" class="container">
     <div class="dash-card" id="homeDashboardCard">
       <div class="dash-top">
@@ -4873,6 +4899,125 @@
     if (localStorage.getItem('ao_logged_out') === '1') {
       performLogoutSession();
     }
+  </script>
+  <script>
+
+    function syncAllAppStateNow(showFeedback = false) {
+      try {
+        savedGross = Number(localStorage.getItem('ao_gross') || 0);
+        savedRate = Number(localStorage.getItem('ao_rate') || 0);
+        entries = JSON.parse(localStorage.getItem('ao_entries') || '[]');
+        manthlyOtEntries = JSON.parse(localStorage.getItem('ao_manthly_ot_entries') || '[]');
+        creditorEntries = JSON.parse(localStorage.getItem('ao_creditor_entries') || '[]');
+        savedCreditorNames = JSON.parse(localStorage.getItem('ao_saved_creditor_names') || '[]');
+        savedCreditorAmounts = JSON.parse(localStorage.getItem('ao_saved_creditor_amounts') || '[]');
+        bazaarEntries = JSON.parse(localStorage.getItem('ao_bazaar_entries') || '[]');
+        savedBazaarItems = JSON.parse(localStorage.getItem('ao_saved_bazaar_items') || '[]');
+        savedBazaarCosts = JSON.parse(localStorage.getItem('ao_saved_bazaar_costs') || '[]');
+
+        const sGross = localStorage.getItem('ao_sal_gross_val');
+        const sBonus = localStorage.getItem('ao_sal_bonus_val');
+        const sDed = localStorage.getItem('ao_sal_ded_val');
+        const savedOtherName = localStorage.getItem('ao_other_person_name') || '';
+        const savedOtherSal = localStorage.getItem('ao_other_person_sal') || '';
+
+        if (savedGross > 0 && document.getElementById('grossInput') && !document.getElementById('grossInput').value) {
+          document.getElementById('grossInput').value = savedGross;
+        }
+        if (sGross && document.getElementById('salGross') && document.activeElement !== document.getElementById('salGross')) {
+          document.getElementById('salGross').value = sGross;
+        } else if (savedGross > 0 && document.getElementById('salGross') && !document.getElementById('salGross').value) {
+          document.getElementById('salGross').value = savedGross;
+        }
+        if (sBonus !== null && document.getElementById('salBonus') && document.activeElement !== document.getElementById('salBonus')) {
+          document.getElementById('salBonus').value = sBonus;
+        }
+        if (sDed !== null && document.getElementById('salDeduction') && document.activeElement !== document.getElementById('salDeduction')) {
+          document.getElementById('salDeduction').value = sDed;
+        }
+        if (savedRate > 0 && document.getElementById('salOtRate') && !document.getElementById('salOtRate').value) {
+          document.getElementById('salOtRate').value = savedRate.toFixed(2);
+        }
+        if (document.getElementById('salOtherPersonName') && document.activeElement !== document.getElementById('salOtherPersonName')) {
+          document.getElementById('salOtherPersonName').value = savedOtherName;
+        }
+        if (document.getElementById('salOtherPersonSalary') && document.activeElement !== document.getElementById('salOtherPersonSalary')) {
+          document.getElementById('salOtherPersonSalary').value = savedOtherSal;
+        }
+        if (document.getElementById('dashQuickNoteInput') && document.activeElement !== document.getElementById('dashQuickNoteInput')) {
+          document.getElementById('dashQuickNoteInput').value = localStorage.getItem('ao_quick_note') || '';
+        }
+        if (document.getElementById('cornerProfileNameInput') && document.activeElement !== document.getElementById('cornerProfileNameInput')) {
+          document.getElementById('cornerProfileNameInput').value = getCornerProfileName();
+        }
+
+        updateLiveOtAmounts();
+        updateMonthlyLiveCalc();
+        updateManthlyLiveCalc();
+        renderEntries();
+        renderManthlyOtScreen();
+        renderMonthlyLedger();
+        renderBazaarEntries();
+        calcSalary();
+        updateHomeDashboard();
+
+        if (showFeedback) {
+          const ind = document.getElementById('ptrIndicator');
+          if (ind) {
+            ind.textContent = currentLang === 'bn' ? '✓ হিসাব আপডেট হয়েছে' : '✓ Updated';
+            ind.classList.add('visible');
+            setTimeout(() => {
+              ind.classList.remove('visible');
+              ind.textContent = currentLang === 'bn' ? '🔄 আপডেট হচ্ছে...' : '🔄 Updating...';
+            }, 900);
+          }
+        }
+      } catch (e) {}
+    }
+
+    window.addEventListener('pageshow', function () {
+      syncAllAppStateNow(false);
+    });
+    document.addEventListener('DOMContentLoaded', function () {
+      syncAllAppStateNow(false);
+    });
+
+    (function initSwipeDownRefresh() {
+      let startY = 0;
+      let pulling = false;
+      const ind = document.getElementById('ptrIndicator');
+
+      document.addEventListener('touchstart', function (e) {
+        if (window.scrollY <= 0 && e.touches && e.touches.length === 1) {
+          startY = e.touches[0].clientY;
+          pulling = true;
+        } else {
+          pulling = false;
+        }
+      }, { passive: true });
+
+      document.addEventListener('touchmove', function (e) {
+        if (!pulling || !e.touches || e.touches.length !== 1) return;
+        const deltaY = e.touches[0].clientY - startY;
+        if (window.scrollY <= 0 && deltaY > 45 && ind) {
+          ind.textContent = currentLang === 'bn' ? '🔄 ছেড়ে দিলে আপডেট হবে...' : '🔄 Release to update...';
+          ind.classList.add('visible');
+        }
+      }, { passive: true });
+
+      document.addEventListener('touchend', function (e) {
+        if (!pulling) return;
+        pulling = false;
+        const endY = (e.changedTouches && e.changedTouches[0]) ? e.changedTouches[0].clientY : startY;
+        const deltaY = endY - startY;
+        if (window.scrollY <= 0 && deltaY > 65) {
+          syncAllAppStateNow(true);
+        } else if (ind) {
+          ind.classList.remove('visible');
+        }
+      }, { passive: true });
+    })();
+
   </script>
 </body>
 </html>
