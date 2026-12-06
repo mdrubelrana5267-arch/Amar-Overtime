@@ -5121,6 +5121,187 @@ document.getElementById('bazaarAllTotalValue').textContent = `${fmtAmountExact(a
     renderEntries();
     renderManthlyOtScreen();
     renderMonthlyLedger();
-  </script>
+  
+
+    function parseFlexibleNumber(val) {
+      if (val === null || val === undefined) return NaN;
+      const bnDigits = '০১২৩৪৫৬৭৮৯';
+      const normalized = String(val)
+        .trim()
+        .replace(/[০-৯]/g, ch => String(bnDigits.indexOf(ch)))
+        .replace(/,/g, '.');
+      if (normalized === '') return NaN;
+      return parseFloat(normalized);
+    }
+
+    function flushCurrentInputsToState() {
+      try {
+        const cName = document.getElementById('creditorName');
+        const cAmt = document.getElementById('creditorAmount');
+        if (cName && cName.value.trim()) {
+          const v = cName.value.trim();
+          savedCreditorNames = [v, ...savedCreditorNames.filter(n => n.toLowerCase() !== v.toLowerCase())].slice(0, 25);
+        }
+        if (cAmt && !isNaN(parseFloat(cAmt.value)) && parseFloat(cAmt.value) > 0) {
+          const r = Math.round(parseFloat(cAmt.value) * 100) / 100;
+          savedCreditorAmounts = [r, ...savedCreditorAmounts.filter(a => Number(a) !== r)].slice(0, 25);
+        }
+        const bItem = document.getElementById('bazaarItemsInput');
+        const bCost = document.getElementById('bazaarCostInput');
+        if (bItem && bItem.value.trim()) {
+          const v = bItem.value.trim();
+          savedBazaarItems = [v, ...savedBazaarItems.filter(i => i.toLowerCase() !== v.toLowerCase())].slice(0, 25);
+        }
+        if (bCost && !isNaN(parseFloat(bCost.value)) && parseFloat(bCost.value) > 0) {
+          const r = Math.round(parseFloat(bCost.value) * 100) / 100;
+          savedBazaarCosts = [r, ...savedBazaarCosts.filter(c => Number(c) !== r)].slice(0, 25);
+        }
+      } catch (e) {}
+    }
+
+    function flushAllPendingStateToStorage() {
+      try {
+        flushCurrentInputsToState();
+        if (typeof entries !== 'undefined') localStorage.setItem('ao_entries', JSON.stringify(entries || []));
+        if (typeof manthlyOtEntries !== 'undefined') localStorage.setItem('ao_manthly_ot_entries', JSON.stringify(manthlyOtEntries || []));
+        if (typeof creditorEntries !== 'undefined') localStorage.setItem('ao_creditor_entries', JSON.stringify(creditorEntries || []));
+        if (typeof bazaarEntries !== 'undefined') localStorage.setItem('ao_bazaar_entries', JSON.stringify(bazaarEntries || []));
+        if (typeof savedCreditorNames !== 'undefined') localStorage.setItem('ao_saved_creditor_names', JSON.stringify(savedCreditorNames || []));
+        if (typeof savedCreditorAmounts !== 'undefined') localStorage.setItem('ao_saved_creditor_amounts', JSON.stringify(savedCreditorAmounts || []));
+        if (typeof savedBazaarItems !== 'undefined') localStorage.setItem('ao_saved_bazaar_items', JSON.stringify(savedBazaarItems || []));
+        if (typeof savedBazaarCosts !== 'undefined') localStorage.setItem('ao_saved_bazaar_costs', JSON.stringify(savedBazaarCosts || []));
+        if (typeof currentLang !== 'undefined') localStorage.setItem('ao_lang', currentLang);
+        if (typeof currentTheme !== 'undefined') localStorage.setItem('ao_theme', currentTheme);
+        if (typeof currentAccent !== 'undefined') localStorage.setItem('ao_accent', currentAccent);
+        if (typeof savedGross !== 'undefined') localStorage.setItem('ao_gross', String(savedGross || 0));
+        if (typeof savedRate !== 'undefined') localStorage.setItem('ao_rate', String(savedRate || 0));
+        const gEl = document.getElementById('salGross');
+        const bEl = document.getElementById('salBonus');
+        const dEl = document.getElementById('salDeduction');
+        const nEl = document.getElementById('salOtherPersonName');
+        const sEl = document.getElementById('salOtherPersonSalary');
+        if (gEl && gEl.value !== '') localStorage.setItem('ao_sal_gross_val', gEl.value);
+        if (bEl && bEl.value !== '') localStorage.setItem('ao_sal_bonus_val', bEl.value);
+        if (dEl && dEl.value !== '') localStorage.setItem('ao_sal_ded_val', dEl.value);
+        if (nEl) localStorage.setItem('ao_other_person_name', nEl.value.trim());
+        if (sEl && sEl.value !== '') localStorage.setItem('ao_other_person_sal', sEl.value);
+      } catch (e) {}
+    }
+
+    window.addEventListener('pagehide', flushAllPendingStateToStorage);
+    window.addEventListener('beforeunload', flushAllPendingStateToStorage);
+    document.addEventListener('visibilitychange', function () {
+      if (document.visibilityState === 'hidden') {
+        flushAllPendingStateToStorage();
+      }
+    });
+
+
+    (function () {
+      const origAddOt = window.addOtEntry;
+      window.addOtEntry = function () {
+        const dateEl = document.getElementById('otDate');
+        const h1El = document.getElementById('otHours');
+        const h2El = document.getElementById('otAfter8Hours');
+        const dateVal = (dateEl && dateEl.value) ? dateEl.value : (typeof defaultTodayStr !== 'undefined' ? defaultTodayStr : '');
+        const rawH1 = h1El ? h1El.value : '';
+        const rawH2 = h2El ? h2El.value : '';
+        const p1 = parseFlexibleNumber(rawH1);
+        const p2 = parseFlexibleNumber(rawH2);
+        const hasZeroOrNum = (!isNaN(p1) && p1 >= 0) || (!isNaN(p2) && p2 >= 0);
+        const hrs = (!isNaN(p1) && p1 >= 0) ? p1 : 0;
+        const after8 = (!isNaN(p2) && p2 >= 0) ? p2 : 0;
+
+        if (typeof editingOtId !== 'undefined' && editingOtId !== null) {
+          if (!dateVal || (hrs + after8 <= 0 && !isSelectedOffDay && !hasZeroOrNum)) return;
+          entries = entries.map(e => e.id === editingOtId ? {
+            ...e,
+            date: dateVal,
+            hours: hrs,
+            after8Hours: after8,
+            isOffDay: Boolean(isSelectedOffDay),
+            rate: typeof getEffectiveOtRate === 'function' ? getEffectiveOtRate(true) : 0
+          } : e);
+          editingOtId = null;
+          if (h1El) h1El.value = '';
+          if (h2El) h2El.value = '';
+          const saveBtn = document.getElementById('saveOtBtn');
+          if (saveBtn && typeof t === 'function') saveBtn.textContent = t('saveOtBtn');
+          if (typeof setOffDayState === 'function') setOffDayState(false);
+          flushAllPendingStateToStorage();
+          if (typeof updateMonthlyLiveCalc === 'function') updateMonthlyLiveCalc();
+          if (typeof renderEntries === 'function') renderEntries();
+          if (typeof renderManthlyOtScreen === 'function') renderManthlyOtScreen();
+          if (typeof syncMonthlyOtHoursToSalary === 'function') syncMonthlyOtHoursToSalary(true);
+          return;
+        }
+
+        if (dateVal && (hrs + after8 <= 0) && !isSelectedOffDay && hasZeroOrNum) {
+          entries.unshift({
+            id: Date.now(),
+            date: dateVal,
+            hours: hrs,
+            after8Hours: after8,
+            isOffDay: false,
+            rate: typeof getEffectiveOtRate === 'function' ? getEffectiveOtRate(true) : 0
+          });
+          if (h1El) h1El.value = '';
+          if (h2El) h2El.value = '';
+          if (typeof setOffDayState === 'function') setOffDayState(false);
+          const monthInput = document.getElementById('monthlyOtMonth');
+          if (monthInput && dateVal.length >= 7) {
+            monthInput.dataset.viewMode = 'MONTH';
+            monthInput.value = dateVal.slice(0, 7);
+          }
+          flushAllPendingStateToStorage();
+          if (typeof updateMonthlyLiveCalc === 'function') updateMonthlyLiveCalc();
+          if (typeof renderEntries === 'function') renderEntries();
+          if (typeof renderManthlyOtScreen === 'function') renderManthlyOtScreen();
+          if (typeof syncMonthlyOtHoursToSalary === 'function') syncMonthlyOtHoursToSalary(true);
+          return;
+        }
+
+        if (typeof origAddOt === 'function') {
+          origAddOt();
+          flushAllPendingStateToStorage();
+        }
+      };
+
+      const origAddManthly = window.addManthlyOtEntry;
+      if (typeof origAddManthly === 'function') {
+        window.addManthlyOtEntry = function () {
+          origAddManthly();
+          flushAllPendingStateToStorage();
+        };
+      }
+
+      const origPark = window.parkAllSubScreensAtBody;
+      if (typeof origPark === 'function') {
+        window.parkAllSubScreensAtBody = function () {
+          flushAllPendingStateToStorage();
+          return origPark.apply(this, arguments);
+        };
+      }
+
+      const origConfirmExit = window.confirmExitApp;
+      if (typeof origConfirmExit === 'function') {
+        window.confirmExitApp = function () {
+          flushAllPendingStateToStorage();
+          return origConfirmExit.apply(this, arguments);
+        };
+      }
+
+      const gEl = document.getElementById('salGross');
+      const bEl = document.getElementById('salBonus');
+      const dEl = document.getElementById('salDeduction');
+      const sGross = localStorage.getItem('ao_sal_gross_val');
+      const sBonus = localStorage.getItem('ao_sal_bonus_val');
+      const sDed = localStorage.getItem('ao_sal_ded_val');
+      if (gEl && !gEl.value && sGross) gEl.value = sGross;
+      if (bEl && !bEl.value && sBonus) bEl.value = sBonus;
+      if (dEl && !dEl.value && sDed) dEl.value = sDed;
+    })();
+
+</script>
 </body>
 </html>
