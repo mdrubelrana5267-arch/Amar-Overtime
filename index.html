@@ -2574,7 +2574,231 @@
     function toggleLanguage() {
       currentLang = currentLang === 'bn' ? 'en' : 'bn';
       localStorage.setItem('ao_lang', currentLang);
-      applyLanguage();
+  
+    /* Universal Edit Support for Monthly OT, 2nd Person OT & Monthly Ledger */
+    let editingOtId = null;
+    let editingManthlyOtId = null;
+    let editingLedgerId = null;
+
+    function fillOtEntryToForm(id) {
+      const row = entries.find(e => e.id === id);
+      if (!row) return;
+      editingOtId = row.id;
+      document.getElementById('otDate').value = row.date || defaultTodayStr;
+      document.getElementById('otHours').value = row.hours || '';
+      document.getElementById('otAfter8Hours').value = row.after8Hours || '';
+      setOffDayState(Boolean(row.isOffDay));
+      document.getElementById('saveOtBtn').textContent = t('updateBtnLabel');
+      updateMonthlyLiveCalc();
+      document.getElementById('monthlyOtScreen').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+
+    const __baseAddOtEntry = addOtEntry;
+    addOtEntry = function () {
+      if (editingOtId !== null) {
+        const date = document.getElementById('otDate').value;
+        const hours = parseFloat(document.getElementById('otHours').value) || 0;
+        const after8Hours = parseFloat(document.getElementById('otAfter8Hours').value) || 0;
+        if (!date || (hours + after8Hours <= 0 && !isSelectedOffDay)) return;
+        entries = entries.map(e => e.id === editingOtId ? {
+          ...e,
+          date,
+          hours,
+          after8Hours,
+          isOffDay: isSelectedOffDay,
+          rate: getEffectiveOtRate(true)
+        } : e);
+        editingOtId = null;
+        localStorage.setItem('ao_entries', JSON.stringify(entries));
+        document.getElementById('otHours').value = '';
+        document.getElementById('otAfter8Hours').value = '';
+        document.getElementById('saveOtBtn').textContent = t('saveOtBtn');
+        setOffDayState(false);
+        updateMonthlyLiveCalc();
+        renderEntries();
+        renderManthlyOtScreen();
+        syncMonthlyOtHoursToSalary(true);
+        return;
+      }
+      __baseAddOtEntry();
+    };
+
+    const __baseRenderEntries = renderEntries;
+    renderEntries = function () {
+      __baseRenderEntries();
+      const list = document.getElementById('otList');
+      if (!list) return;
+      list.querySelectorAll('.log-item').forEach(div => {
+        const delBtn = div.querySelector('.del-btn');
+        if (!delBtn || div.querySelector('.edit-mini-btn')) return;
+        const match = (delBtn.getAttribute('onclick') || '').match(/deleteEntry\((\d+)\)/);
+        if (!match) return;
+        const id = Number(match[1]);
+        const wrap = document.createElement('div');
+        wrap.style.display = 'flex';
+        wrap.style.alignItems = 'center';
+        wrap.style.gap = '6px';
+        const editBtn = document.createElement('button');
+        editBtn.type = 'button';
+        editBtn.className = 'edit-mini-btn';
+        editBtn.textContent = t('editBtnLabel');
+        editBtn.onclick = () => fillOtEntryToForm(id);
+        delBtn.style.marginLeft = '0';
+        delBtn.parentNode.insertBefore(wrap, delBtn);
+        wrap.appendChild(editBtn);
+        wrap.appendChild(delBtn);
+      });
+    };
+
+    function fillManthlyOtEntryToForm(id) {
+      const row = manthlyOtEntries.find(e => e.id === id);
+      if (!row) return;
+      editingManthlyOtId = row.id;
+      document.getElementById('manthlyOtDate').value = row.date || defaultTodayStr;
+      document.getElementById('manthlyOtHoursInput').value = row.hours || '';
+      document.getElementById('manthlyOtNightHoursInput').value = row.after8Hours || '';
+      if (row.rate) document.getElementById('manthlyOtRateInput').value = row.rate;
+      setManthlyOffDayState(Boolean(row.isOffDay));
+      document.getElementById('saveManthlyOtBtn').textContent = t('updateBtnLabel');
+      updateManthlyLiveCalc();
+      document.getElementById('manthlyOtScreen').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+
+    const __baseAddManthlyOtEntry = addManthlyOtEntry;
+    addManthlyOtEntry = function () {
+      if (editingManthlyOtId !== null) {
+        const date = document.getElementById('manthlyOtDate').value || defaultTodayStr;
+        const hours = parseFloat(document.getElementById('manthlyOtHoursInput').value) || 0;
+        const after8Hours = parseFloat(document.getElementById('manthlyOtNightHoursInput').value) || 0;
+        if (!date || (hours + after8Hours <= 0 && !isManthlyOffDay)) return;
+        manthlyOtEntries = manthlyOtEntries.map(e => e.id === editingManthlyOtId ? {
+          ...e,
+          date,
+          hours,
+          after8Hours,
+          isOffDay: isManthlyOffDay,
+          rate: getEffectiveManthlyOtRate()
+        } : e);
+        editingManthlyOtId = null;
+        localStorage.setItem('ao_manthly_ot_entries', JSON.stringify(manthlyOtEntries));
+        document.getElementById('manthlyOtHoursInput').value = '';
+        document.getElementById('manthlyOtNightHoursInput').value = '';
+        document.getElementById('saveManthlyOtBtn').textContent = t('saveManthlyOtBtn');
+        setManthlyOffDayState(false);
+        updateManthlyLiveCalc();
+        renderManthlyOtScreen();
+        calcSalary();
+        return;
+      }
+      __baseAddManthlyOtEntry();
+    };
+
+    const __baseRenderManthlyOtScreen = renderManthlyOtScreen;
+    renderManthlyOtScreen = function () {
+      __baseRenderManthlyOtScreen();
+      const listEl = document.getElementById('manthlyOtFilteredList');
+      if (!listEl) return;
+      listEl.querySelectorAll('.log-item').forEach(div => {
+        const delBtn = div.querySelector('.del-btn');
+        if (!delBtn || div.querySelector('.edit-mini-btn')) return;
+        const match = (delBtn.getAttribute('onclick') || '').match(/deleteManthlyOtEntry\((\d+)\)/);
+        if (!match) return;
+        const id = Number(match[1]);
+        const wrap = document.createElement('div');
+        wrap.style.display = 'flex';
+        wrap.style.alignItems = 'center';
+        wrap.style.gap = '6px';
+        const editBtn = document.createElement('button');
+        editBtn.type = 'button';
+        editBtn.className = 'edit-mini-btn';
+        editBtn.textContent = t('editBtnLabel');
+        editBtn.onclick = () => fillManthlyOtEntryToForm(id);
+        delBtn.style.marginLeft = '0';
+        delBtn.parentNode.insertBefore(wrap, delBtn);
+        wrap.appendChild(editBtn);
+        wrap.appendChild(delBtn);
+      });
+    };
+
+    const __baseFillCreditorRow = fillCreditorRow;
+    fillCreditorRow = function (id) {
+      __baseFillCreditorRow(id);
+      const row = creditorEntries.find(item => item.id === id);
+      if (!row) return;
+      editingLedgerId = row.id;
+      if (document.getElementById('ledgerStatus')) {
+        document.getElementById('ledgerStatus').value = row.status || 'PENDING';
+      }
+      document.getElementById('saveLedgerBtn').textContent = t('updateBtnLabel');
+    };
+
+    const __baseResetCreditorForm = resetCreditorForm;
+    resetCreditorForm = function () {
+      editingLedgerId = null;
+      document.getElementById('saveLedgerBtn').textContent = t('saveLedgerBtn');
+      __baseResetCreditorForm();
+    };
+
+    const __baseSaveCreditorWithEdit = saveCreditorEntry;
+    saveCreditorEntry = function () {
+      if (editingLedgerId !== null) {
+        const month = document.getElementById('ledgerMonth').value || defaultMonthStr;
+        const name = (document.getElementById('creditorName').value || '').trim();
+        const rawAmt = parseFloat(document.getElementById('creditorAmount').value);
+        const statusVal = document.getElementById('ledgerStatus')?.value || 'PENDING';
+        if (!name || isNaN(rawAmt) || rawAmt <= 0) return;
+        const roundedAmt = Math.round(rawAmt * 100) / 100;
+        creditorEntries = creditorEntries.map(item => item.id === editingLedgerId ? {
+          ...item,
+          month,
+          name,
+          amount: roundedAmt,
+          status: statusVal
+        } : item);
+        editingLedgerId = null;
+        localStorage.setItem('ao_creditor_entries', JSON.stringify(creditorEntries));
+        recordSavedCreditorValues(name, roundedAmt);
+        document.getElementById('creditorName').value = '';
+        document.getElementById('creditorAmount').value = '';
+        document.getElementById('saveLedgerBtn').textContent = t('saveLedgerBtn');
+        renderMonthlyLedger();
+        renderCreditorSuggestions();
+        renderAmountSuggestions();
+        calcSalary();
+        return;
+      }
+      __baseSaveCreditorWithEdit();
+    };
+
+    const __baseRenderMonthlyLedgerEditBtn = renderMonthlyLedger;
+    renderMonthlyLedger = function () {
+      __baseRenderMonthlyLedgerEditBtn();
+      const tbody = document.getElementById('ledgerSheetBody');
+      if (!tbody) return;
+      tbody.querySelectorAll('tr').forEach(tr => {
+        const delBtn = tr.querySelector('.del-btn');
+        if (!delBtn || tr.querySelector('.edit-mini-btn')) return;
+        const match = (delBtn.getAttribute('onclick') || '').match(/deleteCreditorRow\(event,\s*(\d+)\)/);
+        if (!match) return;
+        const id = Number(match[1]);
+        const editBtn = document.createElement('button');
+        editBtn.type = 'button';
+        editBtn.className = 'edit-mini-btn';
+        editBtn.style.marginRight = '4px';
+        editBtn.textContent = t('editBtnLabel');
+        editBtn.onclick = (ev) => {
+          ev.stopPropagation();
+          fillCreditorRow(id);
+        };
+        delBtn.parentNode.insertBefore(editBtn, delBtn);
+      });
+    };
+
+    renderEntries();
+    renderManthlyOtScreen();
+    renderMonthlyLedger();
+
+    applyLanguage();
       applyHomeGrib();
     }
 
@@ -2891,13 +3115,7 @@
       alert(currentLang === 'bn' ? 'সব ডেটা রিসেট করা হয়েছে।' : 'All app data has been reset.');
     }
 
-    // Back / exit warning handling
-    history.pushState({ exitGuard: true }, '', location.href);
-    window.addEventListener('popstate', function () {
-      history.pushState({ exitGuard: true }, '', location.href);
-      openExitWarning();
-    });
-
+    // Back / exit warning handling (Normal native-like exit without Logged Out trap)
     function openExitWarning() {
       const m = document.getElementById('exitModal');
       if (m) {
@@ -2929,16 +3147,8 @@
       try { closeMoreMenu(); } catch (e) {}
       try { closeExitWarning(); } catch (e) {}
       try { localStorage.setItem('ao_logged_out', '1'); } catch (e) {}
-      try {
-        if (typeof parkAllSubScreensAtBody === 'function') {
-          parkAllSubScreensAtBody();
-        }
-      } catch (e) {}
-      try {
-        if (typeof showHome === 'function') {
-          showHome();
-        }
-      } catch (e) {}
+      try { if (typeof parkAllSubScreensAtBody === 'function') parkAllSubScreensAtBody(); } catch (e) {}
+      try { if (typeof showHome === 'function') showHome(); } catch (e) {}
       try { applyLoggedOutUiText(); } catch (e) {}
       const scr = document.getElementById('loggedOutScreen');
       if (scr) {
@@ -2954,21 +3164,24 @@
         scr.classList.add('hidden');
         scr.style.display = 'none';
       }
-      try {
-        if (typeof showHome === 'function') {
-          showHome();
-        }
-      } catch (e) {}
+      try { if (typeof showHome === 'function') showHome(); } catch (e) {}
     }
 
     function confirmExitApp() {
       closeExitWarning();
+      try { localStorage.setItem('ao_logged_out', '0'); } catch (e) {}
       if (window.Android && typeof window.Android.exitApp === 'function') {
         window.Android.exitApp();
         return;
       }
-      try { window.close(); } catch (e) {}
-      performLogoutSession();
+      if (navigator.app && typeof navigator.app.exitApp === 'function') {
+        navigator.app.exitApp();
+        return;
+      }
+      try { window.open('', '_self', ''); window.close(); } catch (e) {}
+      if (window.history.length > 1) {
+        window.history.go(-(window.history.length - 1));
+      }
     }
 
     function setOffDayState(active) {
