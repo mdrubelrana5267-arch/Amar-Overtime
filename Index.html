@@ -1261,7 +1261,7 @@
       </div>
 
       <div class="dash-grid">
-        <div class="dash-stat full-span" onclick="openScreen('salaryScreen')">
+        <div class="dash-stat full-span" onclick="calcSalary(); updateHomeDashboard(); openScreen('salaryScreen', this);">
           <div class="dash-stat-lbl" id="dashLblTotalSalary">সর্বমোট বেতন (Gross + OT + Bonus + 2nd)</div>
           <div class="dash-stat-val salary-val" id="dashValTotalSalary">৳ 0.00</div>
           <div class="dash-stat-sub" id="dashSubSalaryParts">মূল বেতন: ৳ 0.00 • OT: ৳ 0.00</div>
@@ -3125,24 +3125,35 @@
     }
 
     function calcSalary() {
-      const gross = parseFlexibleNumber(document.getElementById('salGross').value) || 0;
-      const otHours = parseFlexibleNumber(document.getElementById('salOtHours').value) || 0;
-      const nightOtHours = parseFlexibleNumber(document.getElementById('salNightOtHours').value) || 0;
+      const grossEl = document.getElementById('salGross');
+      const otHEl = document.getElementById('salOtHours');
+      const nightHEl = document.getElementById('salNightOtHours');
+      const bonusEl = document.getElementById('salBonus');
+      const dedEl = document.getElementById('salDeduction');
+      const otherNameEl = document.getElementById('salOtherPersonName');
+      const otherSalEl = document.getElementById('salOtherPersonSalary');
+
+      const gross = parseFlexibleNumber(grossEl ? grossEl.value : '') || 0;
+      const otHours = parseFlexibleNumber(otHEl ? otHEl.value : '') || 0;
+      const nightOtHours = parseFlexibleNumber(nightHEl ? nightHEl.value : '') || 0;
       const effectiveRate = getEffectiveOtRate(true);
 
       const normalOtAmt = otHours * effectiveRate;
       const nightOtAmt = nightOtHours * effectiveRate;
       const totalOtAmt = normalOtAmt + nightOtAmt;
 
-      const bonus = parseFlexibleNumber(document.getElementById('salBonus').value) || 0;
-      const ded = parseFlexibleNumber(document.getElementById('salDeduction').value) || 0;
-      const otherPersonName = (document.getElementById('salOtherPersonName').value || '').trim();
-      const otherPersonBaseSal = parseFlexibleNumber(document.getElementById('salOtherPersonSalary').value) || 0;
+      const bonus = parseFlexibleNumber(bonusEl ? bonusEl.value : '') || 0;
+      const ded = parseFlexibleNumber(dedEl ? dedEl.value : '') || 0;
+      const otherPersonName = (otherNameEl ? otherNameEl.value : '').trim();
+      const otherPersonBaseSal = parseFlexibleNumber(otherSalEl ? otherSalEl.value : '') || 0;
       const secondMonthlyOtAmt = getManthlyOtAmountForSalary();
       const totalOtherPersonAmt = otherPersonBaseSal + secondMonthlyOtAmt;
 
       localStorage.setItem('ao_other_person_name', otherPersonName);
       localStorage.setItem('ao_other_person_sal', otherPersonBaseSal > 0 ? String(otherPersonBaseSal) : '');
+      if (grossEl && grossEl.value !== '') localStorage.setItem('ao_sal_gross_val', grossEl.value);
+      if (bonusEl && bonusEl.value !== '') localStorage.setItem('ao_sal_bonus_val', bonusEl.value);
+      if (dedEl && dedEl.value !== '') localStorage.setItem('ao_sal_ded_val', dedEl.value);
 
       const ledgerExpenseAmt = getMonthlyLedgerDeductionAmount();
       const totalSalaryInCalc = gross + totalOtAmt + bonus + totalOtherPersonAmt;
@@ -3157,24 +3168,26 @@
       localStorage.setItem('ao_dash_salary_expense', String(totalExpenseInCalc));
       localStorage.setItem('ao_dash_salary_net', String(net));
 
-      document.getElementById('liveNormalOtAmount').textContent = '৳ ' + normalOtAmt.toFixed(2);
-      document.getElementById('liveNightOtAmount').textContent = '৳ ' + nightOtAmt.toFixed(2);
-      document.getElementById('liveOtherPersonOtAmount').textContent = '৳ ' + secondMonthlyOtAmt.toFixed(2);
+      if (document.getElementById('liveNormalOtAmount')) document.getElementById('liveNormalOtAmount').textContent = '৳ ' + normalOtAmt.toFixed(2);
+      if (document.getElementById('liveNightOtAmount')) document.getElementById('liveNightOtAmount').textContent = '৳ ' + nightOtAmt.toFixed(2);
+      if (document.getElementById('liveOtherPersonOtAmount')) document.getElementById('liveOtherPersonOtAmount').textContent = '৳ ' + secondMonthlyOtAmt.toFixed(2);
 
-      document.getElementById('sumGross').textContent = '৳ ' + gross.toFixed(2);
-      document.getElementById('sumOtHoursLabel').textContent = otHours.toFixed(1);
-      document.getElementById('sumNightOtHoursLabel').textContent = nightOtHours.toFixed(1);
-      document.getElementById('sumNormalOt').textContent = '৳ ' + normalOtAmt.toFixed(2);
-      document.getElementById('sumNightOt').textContent = '৳ ' + nightOtAmt.toFixed(2);
-      document.getElementById('sumOt').textContent = '৳ ' + totalOtAmt.toFixed(2);
-      document.getElementById('sumBonus').textContent = '৳ ' + bonus.toFixed(2);
-      document.getElementById('sumDed').textContent = '৳ ' + ded.toFixed(2);
-      document.getElementById('sumLedgerExpense').textContent = '৳ ' + ledgerExpenseAmt.toFixed(2);
-      document.getElementById('sumLblOtherPerson').textContent = otherPersonName
-        ? `+ ${otherPersonName}:`
-        : t('sumLblOtherPerson');
-      document.getElementById('sumOtherPerson').textContent = '৳ ' + totalOtherPersonAmt.toFixed(2);
-      document.getElementById('sumNet').textContent = '৳ ' + net.toFixed(2);
+      if (document.getElementById('sumGross')) document.getElementById('sumGross').textContent = '৳ ' + gross.toFixed(2);
+      if (document.getElementById('sumOtHoursLabel')) document.getElementById('sumOtHoursLabel').textContent = otHours.toFixed(1);
+      if (document.getElementById('sumNightOtHoursLabel')) document.getElementById('sumNightOtHoursLabel').textContent = nightOtHours.toFixed(1);
+      if (document.getElementById('sumNormalOt')) document.getElementById('sumNormalOt').textContent = '৳ ' + normalOtAmt.toFixed(2);
+      if (document.getElementById('sumNightOt')) document.getElementById('sumNightOt').textContent = '৳ ' + nightOtAmt.toFixed(2);
+      if (document.getElementById('sumOt')) document.getElementById('sumOt').textContent = '৳ ' + totalOtAmt.toFixed(2);
+      if (document.getElementById('sumBonus')) document.getElementById('sumBonus').textContent = '৳ ' + bonus.toFixed(2);
+      if (document.getElementById('sumDed')) document.getElementById('sumDed').textContent = '৳ ' + ded.toFixed(2);
+      if (document.getElementById('sumLedgerExpense')) document.getElementById('sumLedgerExpense').textContent = '৳ ' + ledgerExpenseAmt.toFixed(2);
+      if (document.getElementById('sumLblOtherPerson')) {
+        document.getElementById('sumLblOtherPerson').textContent = otherPersonName
+          ? `+ ${otherPersonName}:`
+          : t('sumLblOtherPerson');
+      }
+      if (document.getElementById('sumOtherPerson')) document.getElementById('sumOtherPerson').textContent = '৳ ' + totalOtherPersonAmt.toFixed(2);
+      if (document.getElementById('sumNet')) document.getElementById('sumNet').textContent = '৳ ' + net.toFixed(2);
       updateHomeDashboard();
     }
 
@@ -4352,8 +4365,14 @@
       const cornerBadge = document.getElementById('cornerUserNameBadge');
       if (cornerBadge) cornerBadge.textContent = getCornerProfileName();
 
+      // Always re-read latest entries and stored values from localStorage so external/tab/reload updates reflect immediately
+      const liveEntries = JSON.parse(localStorage.getItem('ao_entries') || '[]');
+      const liveManthlyEntries = JSON.parse(localStorage.getItem('ao_manthly_ot_entries') || '[]');
+      const liveCreditors = JSON.parse(localStorage.getItem('ao_creditor_entries') || '[]');
+      const liveBazaar = JSON.parse(localStorage.getItem('ao_bazaar_entries') || '[]');
+
       const fallbackRate = getEffectiveOtRate(true);
-      const monthOtRows = entries.filter(e => (e.date || '').startsWith(activeMonth));
+      const monthOtRows = liveEntries.filter(e => (e.date || '').startsWith(activeMonth));
       let otH = 0, otAmt = 0;
       monthOtRows.forEach(e => {
         const h = Number(e.hours || 0) + Number(e.after8Hours || 0);
@@ -4363,7 +4382,7 @@
       });
 
       const rate2 = getEffectiveManthlyOtRate();
-      const monthOt2Rows = manthlyOtEntries.filter(e => (e.date || '').startsWith(activeMonth));
+      const monthOt2Rows = liveManthlyEntries.filter(e => (e.date || '').startsWith(activeMonth));
       let ot2Amt = 0;
       monthOt2Rows.forEach(e => {
         const h = Number(e.hours || 0) + Number(e.after8Hours || 0);
@@ -4371,56 +4390,51 @@
         ot2Amt += h * r;
       });
 
-      const ledgerTotal = creditorEntries
+      const ledgerTotal = liveCreditors
         .filter(item => item.month === activeMonth)
         .reduce((s, item) => s + Number(item.amount || 0), 0);
 
-      const bazaarTotal = bazaarEntries
+      const bazaarTotal = liveBazaar
         .filter(item => item.month === activeMonth)
         .reduce((s, item) => s + Number(item.cost || 0), 0);
 
-      const gross = parseFlexibleNumber(document.getElementById('salGross').value) || savedGross || 0;
-      const bonus = parseFlexibleNumber(document.getElementById('salBonus').value) || 0;
-      const ded = parseFlexibleNumber(document.getElementById('salDeduction').value) || 0;
-      const otherBase = parseFlexibleNumber(document.getElementById('salOtherPersonSalary').value) || 0;
+      const salGrossEl = document.getElementById('salGross');
+      const salOtHEl = document.getElementById('salOtHours');
+      const salNightHEl = document.getElementById('salNightOtHours');
+      const salBonusEl = document.getElementById('salBonus');
+      const salDedEl = document.getElementById('salDeduction');
+      const salOtherSalEl = document.getElementById('salOtherPersonSalary');
 
-      const domGross = parseFlexibleNumber(document.getElementById('salGross').value) || 0;
-      const domOtH = parseFlexibleNumber(document.getElementById('salOtHours').value) || 0;
-      const domNightH = parseFlexibleNumber(document.getElementById('salNightOtHours').value) || 0;
+      const lsGross = parseFlexibleNumber(localStorage.getItem('ao_gross')) || 0;
+      const lsSalGross = parseFlexibleNumber(localStorage.getItem('ao_sal_gross_val')) || 0;
+      const domGross = parseFlexibleNumber(salGrossEl ? salGrossEl.value : '') || 0;
+      const effectiveGross = domGross > 0 ? domGross : (lsSalGross > 0 ? lsSalGross : (lsGross > 0 ? lsGross : (savedGross || 0)));
+
+      const domOtH = parseFlexibleNumber(salOtHEl ? salOtHEl.value : '') || 0;
+      const domNightH = parseFlexibleNumber(salNightHEl ? salNightHEl.value : '') || 0;
       const domRate = getEffectiveOtRate(false);
-      const domBonus = parseFlexibleNumber(document.getElementById('salBonus').value) || 0;
-      const domDed = parseFlexibleNumber(document.getElementById('salDeduction').value) || 0;
-      const domOtherBase = parseFlexibleNumber(document.getElementById('salOtherPersonSalary').value) || 0;
-      const domOtherOt = getManthlyOtAmountForSalary();
+      const calcOtFromInputs = (domOtH + domNightH) * (domRate > 0 ? domRate : fallbackRate);
+      const effectiveOtAmt = calcOtFromInputs > 0 ? calcOtFromInputs : otAmt;
 
-      const hasAnySalInput = (domGross > 0 || domOtH > 0 || domNightH > 0 || domBonus > 0 || domOtherBase > 0 || domOtherOt > 0);
-      const liveDomSalaryTotal = domGross + ((domOtH + domNightH) * domRate) + domBonus + domOtherBase + domOtherOt;
-      const storedSalTotal = parseFlexibleNumber(localStorage.getItem('ao_dash_salary_total')) || 0;
-      const liveCalcTotal = gross + otAmt + bonus + otherBase + ot2Amt;
+      const lsBonus = parseFlexibleNumber(localStorage.getItem('ao_sal_bonus_val')) || 0;
+      const domBonus = parseFlexibleNumber(salBonusEl ? salBonusEl.value : '') || 0;
+      const effectiveBonus = domBonus > 0 ? domBonus : lsBonus;
 
-      let totalBeforeExpense;
-      if (hasAnySalInput) {
-        totalBeforeExpense = liveDomSalaryTotal;
-      } else if (typeof window.__salaryCalcTotal === 'number' && !isNaN(window.__salaryCalcTotal) && window.__salaryCalcTotal > 0) {
-        totalBeforeExpense = window.__salaryCalcTotal;
-      } else if (storedSalTotal > 0) {
-        totalBeforeExpense = storedSalTotal;
-      } else {
-        totalBeforeExpense = liveCalcTotal;
-      }
+      const lsDed = parseFlexibleNumber(localStorage.getItem('ao_sal_ded_val')) || 0;
+      const domDed = parseFlexibleNumber(salDedEl ? salDedEl.value : '') || 0;
+      const effectiveDed = domDed > 0 ? domDed : lsDed;
 
-      const liveDomExpense = domDed + ledgerTotal;
-      const storedSalExpense = parseFlexibleNumber(localStorage.getItem('ao_dash_salary_expense')) || 0;
-      const liveExpenseTotal = ded + ledgerTotal;
-      const expenseToDeduct = (domDed > 0 || ledgerTotal > 0)
-        ? liveDomExpense
-        : ((typeof window.__salaryCalcExpense === 'number' && !isNaN(window.__salaryCalcExpense))
-          ? window.__salaryCalcExpense
-          : (storedSalExpense > 0 ? storedSalExpense : liveExpenseTotal));
+      const lsOtherSal = parseFlexibleNumber(localStorage.getItem('ao_other_person_sal')) || 0;
+      const domOtherBase = parseFlexibleNumber(salOtherSalEl ? salOtherSalEl.value : '') || 0;
+      const effectiveOtherBase = domOtherBase > 0 ? domOtherBase : lsOtherSal;
+      const effectiveOtherTotal = effectiveOtherBase + ot2Amt;
+
+      const totalBeforeExpense = effectiveGross + effectiveOtAmt + effectiveBonus + effectiveOtherTotal;
+      const expenseToDeduct = effectiveDed + ledgerTotal;
 
       document.getElementById('dashValTotalSalary').textContent = `৳ ${fmtAmountExact(totalBeforeExpense)}`;
       document.getElementById('dashSubSalaryParts').textContent =
-        `${t('dashSubBeforeExpPrefix')}${fmtAmountExact(totalBeforeExpense)} • ${t('dashSubTotalOtPrefix')}${fmtAmountExact(otAmt + ot2Amt)}`;
+        `${t('dashSubBeforeExpPrefix')}${fmtAmountExact(totalBeforeExpense)} • ${t('dashSubTotalOtPrefix')}${fmtAmountExact(effectiveOtAmt + ot2Amt)}`;
       document.getElementById('dashValOt').textContent = `${fmtHoursClean(otH)} ${t('hourUnit')} • ৳${Math.round(otAmt)}`;
       document.getElementById('dashSubOt').textContent = `${t('dashSubSecondOtPrefix')}${fmtAmountExact(ot2Amt)}`;
       document.getElementById('dashValLedger').textContent = `৳ ${fmtAmountExact(ledgerTotal)}`;
